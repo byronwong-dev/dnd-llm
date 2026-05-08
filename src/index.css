@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: #0d0d0d;
+    color: #e0e0e0;
+  }
+
+  /* Custom scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #111;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #333;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #444;
+  }
+}
+
+@layer utilities {
+  /* CRT scanline overlay */
+  .crt-overlay::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 2px,
+      rgba(0, 0, 0, 0.03) 2px,
+      rgba(0, 0, 0, 0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Atmosphere glow effects */
+  .atmosphere-danger {
+    animation: pulse-red 2s ease-in-out infinite;
+  }
+  .atmosphere-magical {
+    animation: pulse-purple 2s ease-in-out infinite;
+  }
+  .atmosphere-dim {
+    border-color: #333 !important;
+  }
+  .atmosphere-bright {
+    border-color: #666 !important;
+  }
+}
+
+@keyframes pulse-red {
+  0%, 100% { border-color: #7f1d1d; box-shadow: 0 0 8px #7f1d1d33; }
+  50%       { border-color: #ef4444; box-shadow: 0 0 16px #ef444466; }
+}
+
+@keyframes pulse-purple {
+  0%, 100% { border-color: #581c87; box-shadow: 0 0 8px #581c8733; }
+  50%       { border-color: #a855f7; box-shadow: 0 0 16px #a855f766; }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+
+@keyframes typewriter-cursor {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+.status-dot-thinking {
+  animation: pulse-dot 0.8s ease-in-out infinite;
+  background-color: #eab308;
+}
+.status-dot-streaming {
+  animation: pulse-dot 0.4s ease-in-out infinite;
+  background-color: #22c55e;
+}
+.status-dot-done {
+  background-color: #22c55e;
+}
+.status-dot-error {
+  background-color: #ef4444;
+}
+.status-dot-idle {
+  background-color: #555;
+}
+
+.typewriter-cursor::after {
+  content: '▋';
+  animation: typewriter-cursor 1s step-end infinite;
+}
