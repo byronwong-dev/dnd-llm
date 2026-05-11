@@ -11,6 +11,7 @@ interface GamePanelProps {
   streamingText: string
   isStreaming: boolean
   isEngineReady: boolean
+  agentActivity: string
   onSubmit: (input: string) => void
 }
 
@@ -20,6 +21,7 @@ export default function GamePanel({
   streamingText,
   isStreaming,
   isEngineReady,
+  agentActivity,
   onSubmit,
 }: GamePanelProps) {
   return (
@@ -52,8 +54,8 @@ export default function GamePanel({
 
       {/* Bottom — player input */}
       <PlayerInput
-        quickActions={state.quick_actions}
         disabled={isStreaming || !isEngineReady}
+        agentActivity={agentActivity}
         onSubmit={onSubmit}
       />
 

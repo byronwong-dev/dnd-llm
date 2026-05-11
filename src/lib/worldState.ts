@@ -6,11 +6,39 @@ export interface Player {
   extra_stats: Record<string, number | string>
 }
 
+export interface ActiveEvent {
+  name: string
+  description: string
+  progress: number       // 0–100
+  severity: 'minor' | 'major'
+  turns_hint: number
+  outline: string[]      // 5–20 one-sentence potential future turns
+}
+
+export interface PlannedEvent {
+  name: string
+  description: string
+  readiness: number      // 0–100, GM's internal readiness to introduce this arc
+  severity: 'minor' | 'major'
+}
+
+export interface NpcProfile {
+  name: string
+  looks: string
+  speech_pattern: string
+  behavior: string       // general behavioral tendencies
+  motive: string
+  character: string      // personality traits
+  backstory: string
+  relationship: number   // -100 to 100 with player
+}
+
 export interface WorldState {
   player: Player
   location: string
   turn: number
   npc_relationships: Record<string, number>
+  npc_registry: Record<string, NpcProfile>
   quest_flags: Record<string, boolean | string | number>
   history: Array<{ role: 'user' | 'assistant'; content: string }>
   memory_summary: string
@@ -20,7 +48,8 @@ export interface WorldState {
   scene_palette: Record<string, string>
   ascii_art: string[]
   atmosphere: 'dim' | 'bright' | 'danger' | 'magical' | 'foggy'
-  quick_actions: string[]
+  active_event: ActiveEvent | null
+  event_queue: PlannedEvent[]
 }
 
 export const initialWorldState: WorldState = {
@@ -28,6 +57,7 @@ export const initialWorldState: WorldState = {
   location: 'town_square',
   turn: 0,
   npc_relationships: {},
+  npc_registry: {},
   quest_flags: {},
   history: [],
   memory_summary: '',
@@ -37,7 +67,8 @@ export const initialWorldState: WorldState = {
   scene_palette: {},
   ascii_art: [],
   atmosphere: 'dim',
-  quick_actions: ['Look around', 'Talk to someone', 'Check inventory'],
+  active_event: null,
+  event_queue: [],
 }
 
 export type WorldStateAction =

@@ -2,7 +2,7 @@ import type { MLCEngine } from '@mlc-ai/web-llm'
 import type { WorldState } from '../lib/worldState'
 import { MEMORY_AGENT_SYSTEM } from '../lib/prompts'
 import { estimateMessagesTokens } from '../lib/tokenCounter'
-import { extractJson } from '../lib/jsonUtils'
+import { repairJson } from '../lib/jsonUtils'
 
 export interface MemoryOutput {
   summary: string
@@ -56,7 +56,7 @@ export async function runMemoryAgent(
 
     let parsed: Record<string, unknown>
     try {
-      parsed = JSON.parse(extractJson(raw))
+      parsed = JSON.parse(repairJson(raw))
     } catch (e) {
       onError(`JSON parse failed: ${String(e)}`)
       return

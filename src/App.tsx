@@ -16,14 +16,6 @@ function generateId() {
   return Math.random().toString(36).slice(2)
 }
 
-function extractStreamingNarration(accumulated: string): string {
-  const match = accumulated.match(/"narration"\s*:\s*"((?:[^"\\]|\\.)*)/s)
-  if (!match) return ''
-  return match[1]
-    .replace(/\\n/g, '\n')
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\')
-}
 
 export default function App() {
   const { state, dispatch, persistState, loadSavedState, resetGame } = useGameState()
@@ -38,6 +30,7 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [dashOpen, setDashOpen] = useState(true)
+  const [agentActivity, setAgentActivity] = useState('')
   const streamAccRef = useRef('')
 
   const addToast = useCallback((message: string, type: Toast['type'] = 'error') => {
@@ -132,10 +125,19 @@ export default function App() {
         playerInput: input,
         dispatch,
         addTurnMetrics: metrics.recordTurn,
-        onAgentStatus: (agent, status, detail) => metrics.setAgentStatus(agent, status, detail),
+        onAgentStatus: (agent, status, detail) => {
+          metrics.setAgentStatus(agent, status, detail)
+          if (status === 'thinking') {
+            setAgentActivity(detail ?? `${agent}...`)
+          } else if (status === 'streaming') {
+            setAgentActivity(detail ? `narrating · ${detail}` : 'narrating')
+          } else {
+            setAgentActivity('')
+          }
+        },
         onStoryToken: (token) => {
           streamAccRef.current += token
-          setStreamingText(extractStreamingNarration(streamAccRef.current))
+          setStreamingText(streamAccRef.current)
         },
         onError: (msg) => addToast(msg, 'error'),
       })
@@ -237,6 +239,7 @@ export default function App() {
           streamingText={streamingText}
           isStreaming={isStreaming}
           isEngineReady={engineInfo.phase === 'ready'}
+          agentActivity={agentActivity}
           onSubmit={handlePlayerInput}
         />
       </div>

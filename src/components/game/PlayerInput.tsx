@@ -1,12 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
 
 interface PlayerInputProps {
-  quickActions: string[]
   disabled: boolean
+  agentActivity: string
   onSubmit: (input: string) => void
 }
 
-export default function PlayerInput({ quickActions, disabled, onSubmit }: PlayerInputProps) {
+export default function PlayerInput({ disabled, agentActivity, onSubmit }: PlayerInputProps) {
   const [value, setValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -23,7 +23,7 @@ export default function PlayerInput({ quickActions, disabled, onSubmit }: Player
 
   return (
     <div className="border-t border-[#222] bg-[#0a0a0a]">
-      {/* Thinking indicator */}
+      {/* Agent activity indicator */}
       {disabled && (
         <div className="px-3 py-1 flex items-center gap-1.5 border-b border-[#111]">
           <span className="flex gap-0.5">
@@ -31,23 +31,9 @@ export default function PlayerInput({ quickActions, disabled, onSubmit }: Player
             <span className="w-1 h-1 rounded-full bg-green-700 animate-bounce" style={{ animationDelay: '150ms' }} />
             <span className="w-1 h-1 rounded-full bg-green-700 animate-bounce" style={{ animationDelay: '300ms' }} />
           </span>
-          <span className="text-[#444] text-[10px] font-mono">thinking...</span>
-        </div>
-      )}
-
-      {/* Quick action buttons */}
-      {quickActions.length > 0 && (
-        <div className="flex flex-wrap gap-1 px-3 pt-2">
-          {quickActions.map((action, i) => (
-            <button
-              key={i}
-              onClick={() => submit(action)}
-              disabled={disabled}
-              className="px-2 py-0.5 text-xs font-mono border border-[#2a2a2a] text-[#777] hover:border-[#555] hover:text-[#aaa] disabled:opacity-20 disabled:cursor-not-allowed transition-colors"
-            >
-              {action}
-            </button>
-          ))}
+          <span className="text-[#444] text-[10px] font-mono truncate">
+            {agentActivity || 'thinking...'}
+          </span>
         </div>
       )}
 
