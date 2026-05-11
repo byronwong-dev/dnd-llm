@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import EnginePanel from './EnginePanel'
 import DAGFlow from './DAGFlow'
 import AgentCard from './AgentCard'
@@ -34,8 +35,22 @@ export default function DashboardPanel({
   avgMs,
   currentTurn,
 }: DashboardPanelProps) {
+  const [memoryFlashing, setMemoryFlashing] = useState(false)
+
+  // Flash the Memory card when compaction fires
+  useEffect(() => {
+    function onCompacted() {
+      setMemoryFlashing(true)
+      setTimeout(() => setMemoryFlashing(false), 900)
+    }
+    window.addEventListener('memory:compacted', onCompacted)
+    return () => window.removeEventListener('memory:compacted', onCompacted)
+  }, [])
+
+  const estimatedCost = totalTokens * 0.000003
+
   return (
-    <div className="flex flex-col h-full bg-[#111] overflow-y-auto gap-2 p-2">
+    <div className="flex flex-col h-full bg-[#0d0d0d] overflow-y-auto gap-2 p-2">
       {/* Engine */}
       <EnginePanel
         info={engineInfo}
@@ -54,28 +69,29 @@ export default function DashboardPanel({
         memoryNote={agents.memory.detail}
       />
 
-      {/* Agent Cards */}
+      {/* Agent Cards — spec accent colors: Story=#55ff55, Scene=#ffaa00, Memory=#5555ff */}
       <div className="flex gap-1.5">
         <AgentCard
           name="Story"
           role="Game Master"
           agentKey="story"
           state={agents.story}
-          accentColor="#22c55e"
+          accentColor="#55ff55"
         />
         <AgentCard
           name="Scene"
           role="Map Gen"
           agentKey="scene"
           state={agents.scene}
-          accentColor="#f59e0b"
+          accentColor="#ffaa00"
         />
         <AgentCard
           name="Memory"
           role="Compaction"
           agentKey="memory"
           state={agents.memory}
-          accentColor="#3b82f6"
+          accentColor="#5555ff"
+          flashing={memoryFlashing}
         />
       </div>
 
@@ -96,10 +112,10 @@ export default function DashboardPanel({
       {/* Stat Pills */}
       <StatPills
         totalTokens={totalTokens}
-        totalTurns={currentTurn}
-        totalApiCalls={totalApiCalls}
-        avgMs={avgMs}
-        compactions={compactionEvents.length}
+        totalCalls={totalApiCalls}
+        avgResponseMs={avgMs}
+        compactionCount={compactionEvents.length}
+        estimatedCost={estimatedCost}
       />
     </div>
   )

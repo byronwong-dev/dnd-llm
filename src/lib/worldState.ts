@@ -19,7 +19,7 @@ export interface WorldState {
   scene_map: string[][]
   scene_palette: Record<string, string>
   ascii_art: string[]
-  atmosphere: 'dim' | 'bright' | 'danger' | 'magical'
+  atmosphere: 'dim' | 'bright' | 'danger' | 'magical' | 'foggy'
   quick_actions: string[]
 }
 

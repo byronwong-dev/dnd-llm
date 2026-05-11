@@ -5,39 +5,68 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  ReferenceLine,
 } from 'recharts'
-import type { TurnMetric, CompactionEvent } from '../../hooks/useMetrics'
+import type { TurnMetric } from '../../hooks/useMetrics'
 
 interface MetricsGraphProps {
   turns: TurnMetric[]
-  compactions: CompactionEvent[]
+  compactions: { turn: number }[]
   contextSize: number
 }
 
-export default function MetricsGraph({ turns, compactions, contextSize }: MetricsGraphProps) {
-  const compactionTurns = new Set(compactions.map(c => c.turn))
-  const threshold70 = Math.floor(contextSize * 0.70)
+interface TooltipPayload {
+  name: string
+  value: number
+  color: string
+}
 
-  const data = turns.map(t => ({
-    turn: t.turn,
-    storyIn: t.storyTokensIn,
-    storyOut: t.storyTokensOut,
-    sceneOut: t.sceneTokensOut,
-    contextPct: t.contextPct,
-    compacted: compactionTurns.has(t.turn),
-  }))
+interface CustomTooltipProps {
+  active?: boolean
+  label?: number
+  payload?: TooltipPayload[]
+}
 
-  if (data.length === 0) {
+function CustomTooltip({ active, label, payload }: CustomTooltipProps) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="bg-[#111] border border-[#333] px-2 py-1.5 text-[9px] font-mono space-y-0.5">
+      <div className="text-[#555] mb-1">Turn {label}</div>
+      {payload.map(p => (
+        <div key={p.name} style={{ color: p.color }}>
+          {p.name}: {p.value.toLocaleString()}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function MetricsGraph({ turns, contextSize }: MetricsGraphProps) {
+  if (turns.length === 0) {
     return (
       <div className="border border-[#222] bg-[#0e0e0e] p-3">
         <div className="text-[10px] font-mono text-[#555] uppercase tracking-widest mb-2">Metrics</div>
-        <div className="text-[10px] font-mono text-[#333] italic h-24 flex items-center justify-center">
+        <div className="h-24 flex items-center justify-center text-[10px] font-mono text-[#333] italic">
           no data yet
         </div>
       </div>
     )
   }
+
+  let runningTotal = 0
+  const data = turns.map(t => {
+    const storyTotal = t.storyTokensIn + t.storyTokensOut
+    const sceneTotal = t.sceneTokensOut
+    runningTotal += storyTotal + sceneTotal
+    return {
+      turn: t.turn,
+      story: storyTotal,
+      scene: sceneTotal,
+      total: runningTotal,
+    }
+  })
+
+  const latest = turns[turns.length - 1]
+  const ctxPct = latest.contextPct
 
   return (
     <div className="border border-[#222] bg-[#0e0e0e] p-3 space-y-2">
@@ -55,39 +84,53 @@ export default function MetricsGraph({ turns, compactions, contextSize }: Metric
             tick={{ fill: '#444', fontSize: 9, fontFamily: 'monospace' }}
             axisLine={false}
             tickLine={false}
+            width={40}
           />
-          <Tooltip
-            contentStyle={{ background: '#111', border: '1px solid #333', fontSize: 9, fontFamily: 'monospace' }}
-            labelStyle={{ color: '#666' }}
-            itemStyle={{ color: '#888' }}
+          <Tooltip content={<CustomTooltip />} />
+          <Line
+            type="monotone"
+            dataKey="story"
+            stroke="#55ff55"
+            strokeWidth={1.5}
+            dot={false}
+            name="story"
+            isAnimationActive
           />
-          <ReferenceLine
-            y={threshold70}
-            stroke="#1e3a1a"
+          <Line
+            type="monotone"
+            dataKey="scene"
+            stroke="#ffaa00"
+            strokeWidth={1.5}
+            dot={false}
+            name="scene"
+            isAnimationActive
+          />
+          <Line
+            type="monotone"
+            dataKey="total"
+            stroke="#888"
+            strokeWidth={1}
+            dot={false}
+            name="cumulative"
             strokeDasharray="3 3"
-            label={{ value: '70%', fill: '#2a4a2a', fontSize: 8, fontFamily: 'monospace' }}
+            isAnimationActive
           />
-          <Line type="monotone" dataKey="storyIn" stroke="#22c55e" strokeWidth={1} dot={false} name="story in" />
-          <Line type="monotone" dataKey="storyOut" stroke="#16a34a" strokeWidth={1} dot={false} name="story out" />
-          <Line type="monotone" dataKey="sceneOut" stroke="#f59e0b" strokeWidth={1} dot={false} name="scene out" />
         </LineChart>
       </ResponsiveContainer>
 
-      {/* Context fill bar */}
-      {turns.length > 0 && (
+      {/* Context window fill bar */}
+      {contextSize > 0 && (
         <div className="space-y-0.5">
-          <div className="flex justify-between text-[9px] font-mono text-[#555]">
-            <span>context window</span>
-            <span className={turns[turns.length - 1].contextPct >= 70 ? 'text-red-700' : 'text-[#555]'}>
-              {turns[turns.length - 1].contextPct}%
-            </span>
+          <div className="flex justify-between text-[9px] font-mono text-[#444]">
+            <span>ctx window</span>
+            <span className={ctxPct >= 70 ? 'text-red-700' : ''}>{ctxPct}%</span>
           </div>
-          <div className="w-full h-1 bg-[#1a1a1a]">
+          <div className="w-full h-0.5 bg-[#1a1a1a]">
             <div
               className="h-full transition-all duration-500"
               style={{
-                width: `${Math.min(100, turns[turns.length - 1].contextPct)}%`,
-                background: turns[turns.length - 1].contextPct >= 70 ? '#ef4444' : '#22c55e',
+                width: `${Math.min(100, ctxPct)}%`,
+                background: ctxPct >= 70 ? '#ef4444' : '#22c55e',
               }}
             />
           </div>

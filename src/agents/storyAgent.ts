@@ -8,6 +8,7 @@ export interface StoryAgentOutput {
   world_state_updates: Partial<WorldState>
   quick_actions: string[]
   scene_description: string
+  scene_changed: boolean
   internal_note: string
 }
 
@@ -32,6 +33,7 @@ function parseOutput(raw: string): StoryAgentOutput {
     world_state_updates: parsed.world_state_updates ?? {},
     quick_actions: parsed.quick_actions ?? [],
     scene_description: parsed.scene_description ?? '',
+    scene_changed: parsed.scene_changed ?? false,
     internal_note: parsed.internal_note ?? '',
   }
 }

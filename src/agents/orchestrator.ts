@@ -1,131 +1,172 @@
-import type { MLCEngine } from '@mlc-ai/web-llm'
-import type { WorldState } from '../lib/worldState'
+import type { Dispatch } from 'react'
+import type { WorldState, WorldStateAction } from '../lib/worldState'
 import type { AgentStatus, TurnMetric } from '../hooks/useMetrics'
+import { getEngine } from '../lib/webllm'
 import { runStoryAgent } from './storyAgent'
 import { runSceneAgent } from './sceneAgent'
 import { runMemoryAgent } from './memoryAgent'
-import { estimateMessagesTokens, estimateTokens, COMPACTION_THRESHOLD } from '../lib/tokenCounter'
+import { estimateMessagesTokens, estimateTokens } from '../lib/tokenCounter'
 
-export interface OrchestratorCallbacks {
-  onAgentStatus: (agent: 'story' | 'scene' | 'memory', status: AgentStatus, detail?: string) => void
-  onStoryToken: (token: string) => void
-  onTurnComplete: (narration: string, updates: Partial<WorldState>, turnMetric: TurnMetric) => void
-  onCompaction: (tokensSaved: number, summary: string) => void
-  onError: (msg: string) => void
+type AgentName = 'story' | 'scene' | 'memory'
+
+export interface RunTurnOptions {
+  worldState: WorldState
+  playerInput: string
+  dispatch: Dispatch<WorldStateAction>
+  addTurnMetrics: (metric: TurnMetric) => void
+  onAgentStatus: (agent: AgentName, status: AgentStatus, detail?: string) => void
+  onStoryToken?: (token: string) => void
+  onError?: (msg: string) => void
 }
 
-export async function runTurn(
-  engine: MLCEngine,
-  state: WorldState,
-  playerInput: string,
-  contextSize: number,
-  callbacks: OrchestratorCallbacks,
-): Promise<void> {
-  const turnStart = Date.now()
-  const updates: Partial<WorldState> = {}
-  let storyNarration = ''
+export interface RunTurnResult {
+  narration: string
+  quickActions: string[]
+  sceneChanged: boolean
+}
 
-  // ── Story Agent ──────────────────────────────────────────────
-  callbacks.onAgentStatus('story', 'thinking')
+export async function runTurn({
+  worldState,
+  playerInput,
+  dispatch,
+  addTurnMetrics,
+  onAgentStatus,
+  onStoryToken,
+  onError,
+}: RunTurnOptions): Promise<RunTurnResult> {
+  const engine = getEngine()
+  if (!engine) throw new Error('Engine not ready')
+
+  const turnStart = Date.now()
+  let narration = ''
+  let quickActions: string[] = []
+  let sceneChanged = false
+  let sceneDescription = worldState.scene_description
   let storyTokensOut = 0
-  let storyDoneMs = 0
+  let storyMs = 0
+  let sceneTokens = 0
+
+  // ── STEP 1: Story Agent ─────────────────────────────────────
+  onAgentStatus('story', 'thinking')
 
   await new Promise<void>((resolve) => {
     runStoryAgent(
       engine,
-      state,
+      worldState,
       playerInput,
       (token) => {
         storyTokensOut++
-        callbacks.onAgentStatus('story', 'streaming')
-        callbacks.onStoryToken(token)
+        // Throttle status updates to every 10 tokens to avoid excessive re-renders
+        if (storyTokensOut === 1 || storyTokensOut % 10 === 0) {
+          onAgentStatus('story', 'streaming', `${storyTokensOut} tok`)
+        }
+        onStoryToken?.(token)
       },
       (output) => {
-        storyDoneMs = Date.now() - turnStart
-        storyNarration = output.narration
-        callbacks.onAgentStatus('story', 'done', output.internal_note)
-        Object.assign(updates, output.world_state_updates, {
-          scene_description: output.scene_description,
-          quick_actions: output.quick_actions,
+        storyMs = Date.now() - turnStart
+        narration = output.narration
+        quickActions = output.quick_actions
+        sceneChanged = output.scene_changed
+        sceneDescription = output.scene_description || worldState.scene_description
+
+        dispatch({
+          type: 'APPLY_UPDATES',
+          updates: {
+            ...output.world_state_updates,
+            scene_description: output.scene_description,
+            quick_actions: output.quick_actions,
+            turn: worldState.turn + 1,
+          },
         })
+        dispatch({ type: 'PUSH_HISTORY', role: 'user', content: playerInput })
+        dispatch({ type: 'PUSH_HISTORY', role: 'assistant', content: output.narration })
+
+        onAgentStatus('story', 'done', output.internal_note)
         resolve()
       },
       (err) => {
-        callbacks.onAgentStatus('story', 'error', err)
-        callbacks.onError(err)
+        onAgentStatus('story', 'error')
+        onError?.(err)
         resolve()
       },
     )
   })
 
-  // ── Scene Agent ──────────────────────────────────────────────
-  const sceneDesc = (updates.scene_description as string | undefined) ?? state.scene_description
-  callbacks.onAgentStatus('scene', 'thinking')
-
-  try {
-    const sceneOutput = await runSceneAgent(engine, sceneDesc)
-    callbacks.onAgentStatus('scene', 'done')
-    Object.assign(updates, {
-      scene_map: sceneOutput.scene_map,
-      scene_palette: sceneOutput.scene_palette,
-      ascii_art: sceneOutput.ascii_art,
-      atmosphere: sceneOutput.atmosphere,
+  // ── STEP 2: Memory Agent (fire and forget) ──────────────────
+  if (worldState.history.length >= 6) {
+    onAgentStatus('memory', 'thinking')
+    runMemoryAgent(engine, {
+      history: worldState.history,
+      worldState,
+      onComplete: (memOutput) => {
+        dispatch({ type: 'COMPACT_MEMORY', summary: memOutput.summary, key_facts: memOutput.keyFacts })
+        onAgentStatus('memory', 'done', `~${memOutput.tokensSaved} tokens freed`)
+      },
+      onError: (err) => {
+        onAgentStatus('memory', 'error')
+        console.error('[memory]', err)
+      },
     })
-  } catch (e) {
-    const msg = `Scene agent failed: ${String(e)}`
-    callbacks.onAgentStatus('scene', 'error', msg)
-    callbacks.onError(msg)
-  }
-
-  // ── Memory compaction check ───────────────────────────────────
-  const historyForNext = [
-    ...state.history,
-    { role: 'user' as const, content: playerInput },
-    { role: 'assistant' as const, content: updates.scene_description ?? '' },
-  ]
-  const storySystemTokens = estimateTokens(
-    JSON.stringify({ player: state.player, location: state.location })
-  )
-  const totalEstimated = estimateMessagesTokens(historyForNext) + storySystemTokens
-  const threshold = Math.floor(contextSize * COMPACTION_THRESHOLD)
-
-  let compactionEvent: { tokensSaved: number; summary: string } | null = null
-
-  if (totalEstimated >= threshold) {
-    callbacks.onAgentStatus('memory', 'thinking', 'Compacting memory...')
-    try {
-      const memOutput = await runMemoryAgent(engine, state.history, state.memory_summary)
-      callbacks.onAgentStatus('memory', 'done', `Saved ~${memOutput.tokens_saved} tokens`)
-      updates.memory_summary = memOutput.summary
-      updates.key_facts = memOutput.key_facts
-      // History will be replaced by the reducer via COMPACT_MEMORY action
-      compactionEvent = { tokensSaved: memOutput.tokens_saved, summary: memOutput.summary }
-    } catch (e) {
-      const msg = `Memory agent failed: ${String(e)}`
-      callbacks.onAgentStatus('memory', 'error', msg)
-      callbacks.onError(msg)
-    }
   } else {
-    callbacks.onAgentStatus('memory', 'idle')
+    onAgentStatus('memory', 'idle')
   }
 
-  const totalMs = Date.now() - turnStart
-  const storyTokensIn = estimateMessagesTokens(state.history) + storySystemTokens
+  // ── STEP 3: Scene Agent (conditional) ───────────────────────
+  if (sceneChanged) {
+    onAgentStatus('scene', 'thinking')
+    await new Promise<void>((resolve) => {
+      runSceneAgent(engine, {
+        sceneDescription,
+        onToolCall: ({ name }) => {
+          onAgentStatus('scene', 'thinking', name)
+        },
+        onComplete: (sceneOutput) => {
+          sceneTokens = sceneOutput.inputTokens + sceneOutput.outputTokens
+          dispatch({
+            type: 'APPLY_UPDATES',
+            updates: {
+              scene_map: sceneOutput.sceneMap,
+              scene_palette: sceneOutput.palette,
+              atmosphere: sceneOutput.atmosphere,
+            },
+          })
+          onAgentStatus('scene', 'done')
+          resolve()
+        },
+        onError: (err) => {
+          onAgentStatus('scene', 'error')
+          console.error('[scene]', err)
+          resolve()
+        },
+      })
+    })
+  } else {
+    onAgentStatus('scene', 'idle')
+  }
 
-  const turnMetric: TurnMetric = {
-    turn: state.turn + 1,
+  // ── STEP 4: Finalize ─────────────────────────────────────────
+  const storyTokensIn =
+    estimateMessagesTokens(worldState.history) +
+    estimateTokens(JSON.stringify({ player: worldState.player, location: worldState.location }))
+
+  addTurnMetrics({
+    turn: worldState.turn + 1,
     storyTokensIn,
     storyTokensOut,
-    sceneTokensOut: 80,
-    totalMs,
-    storyMs: storyDoneMs,
-    compacted: compactionEvent !== null,
-    contextPct: Math.round((totalEstimated / contextSize) * 100),
-  }
+    sceneTokensOut: sceneTokens,
+    totalMs: Date.now() - turnStart,
+    storyMs,
+    compacted: worldState.history.length >= 6,
+    contextPct: 0,
+  })
 
-  callbacks.onTurnComplete(storyNarration, updates, turnMetric)
+  return { narration, quickActions, sceneChanged }
+}
 
-  if (compactionEvent) {
-    callbacks.onCompaction(compactionEvent.tokensSaved, compactionEvent.summary)
-  }
+export function shouldRegenerateScene(
+  prevLocation: string,
+  newLocation: string,
+  _questFlags: Record<string, boolean | string | number>,
+): boolean {
+  return prevLocation !== newLocation
 }

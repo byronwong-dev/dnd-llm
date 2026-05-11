@@ -71,6 +71,16 @@
   50%       { border-color: #a855f7; box-shadow: 0 0 16px #a855f766; }
 }
 
+@keyframes flash-blue {
+  0%   { box-shadow: 0 0 0 0 #5555ff00; border-color: #5555ff; }
+  40%  { box-shadow: 0 0 12px 4px #5555ff88; border-color: #8888ff; }
+  100% { box-shadow: 0 0 0 0 #5555ff00; border-color: #222; }
+}
+
+.flash-blue {
+  animation: flash-blue 0.9s ease-out forwards;
+}
+
 @keyframes pulse-dot {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.3; }

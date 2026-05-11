@@ -26,7 +26,7 @@ function extractStreamingNarration(accumulated: string): string {
 }
 
 export default function App() {
-  const { state, dispatch, applyUpdates, pushHistory, compactMemory, persistState, loadSavedState, resetGame } = useGameState()
+  const { state, dispatch, persistState, loadSavedState, resetGame } = useGameState()
   const { engine, info: engineInfo, selectModel, loadModel, refreshStats, deleteModel } = useEngine()
   const metrics = useMetrics()
 
@@ -102,59 +102,53 @@ export default function App() {
     })
   }, [resetGame, dispatch, addLog])
 
+  // Persist whenever the turn counter advances
+  useEffect(() => {
+    if (state.turn > 0) persistState(state)
+  }, [state.turn]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Listen for fire-and-forget memory compaction events
+  useEffect(() => {
+    function onCompacted(e: Event) {
+      const { tokensSaved, summary } = (e as CustomEvent<{ tokensSaved: number; summary: string }>).detail
+      metrics.recordCompaction(state.turn, tokensSaved, summary)
+      addLog({ type: 'compaction', text: `memory compacted — ~${tokensSaved} tokens freed` })
+    }
+    window.addEventListener('memory:compacted', onCompacted)
+    return () => window.removeEventListener('memory:compacted', onCompacted)
+  }, [addLog, metrics, state.turn])
+
   const handlePlayerInput = useCallback(async (input: string) => {
     if (!engine || isStreaming) return
 
     setIsStreaming(true)
     streamAccRef.current = ''
     setStreamingText('')
-
     addLog({ type: 'player', text: input })
-    pushHistory('user', input)
 
-    await runTurn(engine, state, input, engineInfo.contextSize, {
-      onAgentStatus: (agent, status, detail) => {
-        metrics.setAgentStatus(agent, status, detail)
-      },
-      onStoryToken: (token) => {
-        streamAccRef.current += token
-        setStreamingText(extractStreamingNarration(streamAccRef.current))
-      },
-      onTurnComplete: (narration, updates, turnMetric) => {
-        setStreamingText('')
-        setIsStreaming(false)
+    try {
+      const result = await runTurn({
+        worldState: state,
+        playerInput: input,
+        dispatch,
+        addTurnMetrics: metrics.recordTurn,
+        onAgentStatus: (agent, status, detail) => metrics.setAgentStatus(agent, status, detail),
+        onStoryToken: (token) => {
+          streamAccRef.current += token
+          setStreamingText(extractStreamingNarration(streamAccRef.current))
+        },
+        onError: (msg) => addToast(msg, 'error'),
+      })
 
-        if (narration) {
-          addLog({ type: 'narration', text: narration })
-          pushHistory('assistant', narration)
-        }
-
-        applyUpdates({ ...updates, turn: state.turn + 1 })
-        metrics.recordTurn(turnMetric)
-
-        const nextState = {
-          ...state,
-          ...updates,
-          turn: state.turn + 1,
-          history: [...state.history, { role: 'user' as const, content: input }, { role: 'assistant' as const, content: narration }],
-        }
-        persistState(nextState)
-      },
-      onCompaction: (tokensSaved, summary) => {
-        compactMemory(summary, state.key_facts)
-        metrics.recordCompaction(state.turn + 1, tokensSaved, summary)
-        addLog({
-          type: 'compaction',
-          text: `memory compacted — ~${tokensSaved} tokens freed`,
-        })
-      },
-      onError: (msg) => {
-        setIsStreaming(false)
-        setStreamingText('')
-        addToast(msg, 'error')
-      },
-    })
-  }, [engine, isStreaming, state, engineInfo.contextSize, addLog, addToast, pushHistory, applyUpdates, compactMemory, persistState, metrics])
+      setStreamingText('')
+      setIsStreaming(false)
+      if (result.narration) addLog({ type: 'narration', text: result.narration })
+    } catch (err) {
+      setStreamingText('')
+      setIsStreaming(false)
+      addToast(String(err), 'error')
+    }
+  }, [engine, isStreaming, state, dispatch, addLog, addToast, metrics])
 
   // ── Start screen ─────────────────────────────────────────────
   if (screen === 'start') {

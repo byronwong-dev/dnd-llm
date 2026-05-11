@@ -1,35 +1,35 @@
 interface StatPillsProps {
   totalTokens: number
-  totalTurns: number
-  totalApiCalls: number
-  avgMs: number
-  compactions: number
+  totalCalls: number
+  avgResponseMs: number
+  compactionCount: number
+  estimatedCost: number
 }
 
 export default function StatPills({
   totalTokens,
-  totalTurns,
-  totalApiCalls,
-  avgMs,
-  compactions,
+  totalCalls,
+  avgResponseMs,
+  compactionCount,
+  estimatedCost,
 }: StatPillsProps) {
   const pills = [
-    { label: 'tokens', value: totalTokens.toLocaleString(), color: '#22c55e' },
-    { label: 'turns', value: String(totalTurns), color: '#aaa' },
-    { label: 'calls', value: String(totalApiCalls), color: '#f59e0b' },
-    { label: 'avg ms', value: avgMs > 0 ? `${avgMs}` : '—', color: '#aaa' },
-    { label: 'compacted', value: String(compactions), color: '#3b82f6' },
+    { label: 'tokens',    value: totalTokens > 0 ? totalTokens.toLocaleString() : '—' },
+    { label: 'calls',     value: totalCalls > 0 ? String(totalCalls) : '—' },
+    { label: 'avg ms',    value: avgResponseMs > 0 ? `${avgResponseMs}` : '—' },
+    { label: 'compacted', value: String(compactionCount) },
+    { label: 'est. cost', value: estimatedCost > 0 ? `$${estimatedCost.toFixed(4)}` : '$0.00' },
   ]
 
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex gap-1">
       {pills.map(p => (
         <div
           key={p.label}
-          className="border border-[#222] bg-[#111] px-2 py-0.5 text-[9px] font-mono"
+          className="flex-1 border border-[#1e1e1e] bg-[#1a1a1a] px-2 py-1.5 text-center min-w-0"
         >
-          <span style={{ color: p.color }}>{p.value}</span>
-          <span className="text-[#444] ml-1">{p.label}</span>
+          <div className="text-[8px] font-mono text-[#444] truncate">{p.label}</div>
+          <div className="text-[10px] font-mono text-[#888] tabular-nums truncate mt-0.5">{p.value}</div>
         </div>
       ))}
     </div>
